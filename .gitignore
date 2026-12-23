@@ -1,0 +1,30 @@
+# Maven / Java
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+
+# 前端
+node_modules/
+dist/
+.vite/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# 运行时数据与日志
+*.log
+data/
+uploads/
+h2-*.mv.db
+h2-*.trace.db
+
+# 系统文件
+.DS_Store
+Thumbs.db
