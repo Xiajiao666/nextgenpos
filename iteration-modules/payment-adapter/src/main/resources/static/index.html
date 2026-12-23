@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextGenPos · 收银台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; color: #1f2937; background: #eef2f7; min-height: 100vh; }
+  .bar { height: 44px; background: #0f172a; color: #cbd5e1; display: flex; align-items: center; padding: 0 18px; font-size: 14px; }
+  .bar .dot { width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
+  .bar .r { background: #ef4444; } .bar .y { background: #f59e0b; } .bar .g { background: #22c55e; }
+  .bar .t { margin-left: 14px; letter-spacing: .5px; }
+  .bar .url { margin-left: auto; color: #94a3b8; font-size: 12px; font-family: Consolas, monospace; }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 34px 40px; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  .brand { font-size: 22px; font-weight: 800; color: #0b3d91; }
+  .brand span { color: #1e88e5; }
+  .order { display: flex; gap: 18px; background: #f6f9ff; border: 1px solid #dbe7ff; border-radius: 12px; padding: 16px 20px; font-size: 14px; color: #475569; margin-bottom: 24px; }
+  .order b { color: #0f172a; }
+  .panel { border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px 26px; background: #fff; }
+  .panel h3 { font-size: 16px; margin-bottom: 16px; color: #0f172a; }
+  .opt { display: flex; align-items: center; gap: 14px; border: 2px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; font-size: 16px; cursor: pointer; transition: .15s; }
+  .opt .ic { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; font-weight: 700; }
+  .opt.on { border-color: #1677ff; background: #f2f8ff; box-shadow: 0 4px 14px rgba(22,119,255,.12); }
+  .opt .k { margin-left: auto; color: #94a3b8; font-size: 13px; }
+  .cash { background: #64748b; } .wx { background: #07c160; } .ali { background: #1677ff; }
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; }
+  .total { font-size: 15px; color: #475569; } .total b { font-size: 26px; color: #e11d48; margin-left: 6px; }
+  .btn { background: #1677ff; color: #fff; border: none; border-radius: 10px; padding: 14px 40px; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .badge { padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+  .badge.ready { background: #e0f2fe; color: #0369a1; }
+  .badge.paid { background: #dcfce7; color: #15803d; }
+</style>
+</head>
+<body>
+<div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">NextGenPos · 收银台</span><span class="url">localhost:8080</span></div>
+<div class="wrap">
+  <div class="head"><div class="brand">Next<span>Gen</span>Pos</div><div style="font-size:14px;color:#64748b;">收银员：林闻海 · 门店 01</div></div>
+  <div class="order" id="orderBox">加载订单…</div>
+  <div class="panel">
+    <h3>请选择支付方式</h3>
+    <div class="opt" data-channel="CASH"><span class="ic cash">￥</span><span>现金支付</span><span class="k">当面收讫</span></div>
+    <div class="opt" data-channel="WECHAT"><span class="ic wx">微</span><span>微信支付</span><span class="k">扫码 / JSAPI</span></div>
+    <div class="opt on" data-channel="ALIPAY"><span class="ic ali">支</span><span>支付宝</span><span class="k">沙箱 · 电脑网站支付</span></div>
+    <div class="foot">
+      <div class="total">应付金额<b id="amount">¥--</b></div>
+      <button class="btn" id="payBtn">确认支付</button>
+    </div>
+  </div>
+</div>
+<script>
+  const ORDER_ID = 10;
+  let channel = 'ALIPAY';
+
+  async function loadOrder() {
+    const res = await fetch('/api/orders/' + ORDER_ID);
+    const o = await res.json();
+    const badge = o.status === 'PAID'
+      ? '<span class="badge paid">已支付</span>'
+      : '<span class="badge ready">待支付</span>';
+    document.getElementById('orderBox').innerHTML =
+      '订单号 <b>' + o.orderNo + '</b>' +
+      '<span>商品 <b>' + o.subject + '</b></span>' +
+      '<span>应收 <b>¥' + Number(o.amount).toFixed(2) + '</b></span>' +
+      '<span>状态 ' + badge + '</span>';
+    document.getElementById('amount').textContent = '¥' + Number(o.amount).toFixed(2);
+  }
+
+  document.querySelectorAll('.opt').forEach(function (el) {
+    el.addEventListener('click', function () {
+      document.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('on'); });
+      el.classList.add('on');
+      channel = el.dataset.channel;
+    });
+  });
+
+  document.getElementById('payBtn').addEventListener('click', async function () {
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = '支付处理中…';
+    try {
+      const res = await fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: ORDER_ID, channel: channel })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.message || '支付失败');
+        btn.disabled = false;
+        btn.textContent = '确认支付';
+        return;
+      }
+      if (data.action) {
+        window.location.href = data.action;
+      } else {
+        window.location.href = '/pay-result.html?payNo=' + encodeURIComponent(data.payNo);
+      }
+    } catch (e) {
+      alert('网络错误：' + e.message);
+      btn.disabled = false;
+      btn.textContent = '确认支付';
+    }
+  });
+
+  loadOrder();
+</script>
+</body>
+</html>

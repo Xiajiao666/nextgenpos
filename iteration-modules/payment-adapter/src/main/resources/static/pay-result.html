@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>支付结果 · NextGenPos</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #eef2f7; color: #1f2937; min-height: 100vh; }
+  .bar { height: 44px; background: #0f172a; color: #cbd5e1; display: flex; align-items: center; padding: 0 18px; font-size: 14px; }
+  .bar .dot { width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
+  .bar .r { background: #ef4444; } .bar .y { background: #f59e0b; } .bar .g { background: #22c55e; }
+  .bar .t { margin-left: 14px; }
+  .bar .url { margin-left: auto; color: #94a3b8; font-size: 12px; font-family: Consolas, monospace; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 36px; }
+  .banner { background: linear-gradient(135deg,#ecfdf5,#f0fdf4); border: 1px solid #b7f0cd; border-radius: 14px; padding: 22px 26px; display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
+  .check { width: 52px; height: 52px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; }
+  .banner h2 { font-size: 22px; color: #15803d; margin-bottom: 4px; }
+  .banner p { font-size: 13px; color: #4b5563; font-family: Consolas, monospace; }
+  .amt { margin-left: auto; text-align: right; }
+  .amt .v { font-size: 30px; font-weight: 800; color: #15803d; }
+  .amt .l { font-size: 12px; color: #6b7280; }
+  .cap { font-size: 14px; font-weight: 700; color: #0f172a; margin: 8px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #e2e8f0; padding: 9px 10px; text-align: left; }
+  th { background: #f1f5f9; color: #334155; font-weight: 700; }
+  td.mono { font-family: Consolas, monospace; font-size: 12.5px; }
+  .badge { background: #dcfce7; color: #15803d; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+  .back { margin-top: 18px; display: inline-block; color: #1677ff; font-size: 13px; text-decoration: none; }
+  .warn { color: #b45309; font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">支付结果 · NextGenPos</span><span class="url">localhost:8080/pay-result</span></div>
+<div class="wrap">
+  <div class="banner">
+    <div class="check">✓</div>
+    <div>
+      <h2 id="title">支付结果加载中…</h2>
+      <p id="tradeLine">trade_no: -</p>
+    </div>
+    <div class="amt"><div class="v" id="amount">¥0.00</div><div class="l" id="channelLine">-</div></div>
+  </div>
+  <div class="cap">payment_record（支付流水，真实落库）</div>
+  <table>
+    <thead>
+      <tr><th>id</th><th>pay_no</th><th>channel</th><th>trade_no（渠道订单号）</th><th>amount</th><th>status</th><th>paid_at</th></tr>
+    </thead>
+    <tbody id="rows"><tr><td colspan="7">加载中…</td></tr></tbody>
+  </table>
+  <a class="back" href="/">← 返回收银台</a>
+  <div class="warn">支付宝/微信环节为本地模拟器，非真实渠道交易；数据均来自本地 H2 数据库。</div>
+</div>
+<script>
+  const payNo = new URLSearchParams(location.search).get('payNo') || '';
+
+  function fmt(t) {
+    if (!t) return '-';
+    return t.replace('T', ' ').substring(0, 19);
+  }
+
+  async function load() {
+    let current = null;
+    if (payNo) {
+      const r = await fetch('/api/payments/' + encodeURIComponent(payNo));
+      if (r.ok) current = await r.json();
+    }
+    if (current) {
+      const ok = current.status === 'SUCCESS';
+      document.getElementById('title').textContent = ok ? '支付成功' : ('支付状态：' + current.status);
+      document.getElementById('tradeLine').textContent = 'trade_no: ' + (current.tradeNo || '-');
+      document.getElementById('amount').textContent = '¥' + Number(current.amount).toFixed(2);
+      document.getElementById('channelLine').textContent = current.channel + ' · 已落库';
+    }
+
+    const lr = await fetch('/api/payments');
+    const list = await lr.json();
+    const rows = list.map(function (p) {
+      return '<tr>' +
+        '<td>' + p.id + '</td>' +
+        '<td class="mono">' + p.payNo + '</td>' +
+        '<td>' + p.channel + '</td>' +
+        '<td class="mono">' + (p.tradeNo || '-') + '</td>' +
+        '<td>' + Number(p.amount).toFixed(2) + '</td>' +
+        '<td><span class="badge">' + p.status + '</span></td>' +
+        '<td class="mono">' + fmt(p.paidAt) + '</td>' +
+        '</tr>';
+    }).join('');
+    document.getElementById('rows').innerHTML = rows || '<tr><td colspan="7">暂无支付记录</td></tr>';
+  }
+
+  load();
+</script>
+</body>
+</html>
