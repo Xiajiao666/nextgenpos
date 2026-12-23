@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextGenPos · 优惠定价</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f3f5f8; color:#20262e; }
+  .bar { height:44px; background:#20242b; color:#fff; display:flex; align-items:center; padding:0 28px; font-size:14px; }
+  .bar strong { margin-right:12px; } .bar span:last-child { margin-left:auto; color:#abb3bd; font-size:12px; }
+  main { max-width:900px; margin:32px auto; padding:0 30px; }
+  h1 { font-size:22px; margin-bottom:18px; }
+  .order { background:#fff; border:1px solid #dde2e8; border-radius:8px; padding:16px 20px; display:flex; gap:30px; font-size:14px; margin-bottom:18px; }
+  .order b { color:#111; }
+  .panel { background:#fff; border:1px solid #dde2e8; border-radius:8px; padding:22px; }
+  .panel h2 { font-size:16px; margin-bottom:14px; }
+  .item { display:flex; align-items:center; border:1px solid #dfe4ea; border-radius:7px; padding:14px 16px; margin-bottom:10px; cursor:pointer; }
+  .item.on { border-color:#3267c7; background:#f2f6fd; }
+  .item input { margin-right:12px; }
+  .item .name { font-size:15px; }
+  .item .price { margin-left:auto; font-family:Consolas,monospace; color:#b23b32; font-weight:700; }
+  .summary { display:flex; align-items:center; gap:28px; border-top:1px solid #e5e8ec; margin-top:18px; padding-top:18px; }
+  .summary div { color:#68717c; font-size:13px; } .summary b { display:block; color:#20262e; font-size:20px; margin-top:3px; }
+  .summary .final b { color:#b23b32; }
+  button { margin-left:auto; border:0; border-radius:6px; background:#3267c7; color:#fff; padding:13px 30px; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.55; }
+  .foot { color:#8a929b; font-size:12px; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="bar"><strong>NextGenPos</strong><span>收银台 · 优惠定价</span><span>localhost:8081</span></div>
+<main>
+  <h1>选择优惠活动</h1>
+  <div class="order" id="order">订单加载中…</div>
+  <section class="panel">
+    <h2>当前可用策略</h2>
+    <div id="list">正在计算各策略价格…</div>
+    <div class="summary">
+      <div>原始总金额<b id="original">--</b></div>
+      <div>优惠金额<b id="discount">--</b></div>
+      <div class="final">最终应付<b id="final">--</b></div>
+      <button id="confirm" disabled>确认结算</button>
+    </div>
+  </section>
+  <div class="foot">演示环境：定价记录写入本地 H2 数据库。</div>
+</main>
+<script>
+  const ORDER_ID = 10;
+  const ORDER = ['FIXED_DISCOUNT','FULL_REDUCTION','BEST_PRICE','DISCOUNT_THEN_REDUCTION'];
+  let selected = 'BEST_PRICE';
+  let quotes = {};
+
+  function money(v) { return '¥' + Number(v).toFixed(2); }
+
+  function showQuote() {
+    const q = quotes[selected];
+    if (!q) return;
+    document.getElementById('original').textContent = money(q.originalAmount);
+    document.getElementById('discount').textContent = '-' + money(q.discountAmount);
+    document.getElementById('final').textContent = money(q.finalAmount);
+    document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', el.dataset.code === selected));
+    document.getElementById('confirm').disabled = false;
+  }
+
+  async function post(url, strategyCode) {
+    const res = await fetch(url, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({orderId:ORDER_ID, strategyCode})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || '请求失败');
+    return data;
+  }
+
+  async function init() {
+    const orderRes = await fetch('/api/orders/' + ORDER_ID);
+    const order = await orderRes.json();
+    document.getElementById('order').innerHTML =
+      '<span>订单号 <b>' + order.orderNo + '</b></span><span>商品 <b>' + order.subject + '</b></span><span>原始金额 <b>' + money(order.amount) + '</b></span>';
+    const res = await fetch('/api/strategies?orderId=' + ORDER_ID);
+    const strategies = await res.json();
+    strategies.sort((a,b) => ORDER.indexOf(a.code) - ORDER.indexOf(b.code));
+    const results = await Promise.all(strategies.map(s => post('/api/pricing/preview', s.code)));
+    strategies.forEach((s,i) => { quotes[s.code] = results[i]; });
+    document.getElementById('list').innerHTML = strategies.map(s =>
+      '<label class="item" data-code="' + s.code + '"><input type="radio" name="strategy" ' +
+      (s.code === selected ? 'checked' : '') + '><span class="name">' + s.name + '</span><span class="price">' + money(quotes[s.code].finalAmount) + '</span></label>'
+    ).join('');
+    document.querySelectorAll('.item').forEach(el => el.addEventListener('click', () => {
+      selected = el.dataset.code;
+      document.querySelectorAll('input[name="strategy"]').forEach(r => { r.checked = r.parentElement.dataset.code === selected; });
+      showQuote();
+    }));
+    showQuote();
+  }
+
+  document.getElementById('confirm').addEventListener('click', async () => {
+    const button = document.getElementById('confirm');
+    button.disabled = true;
+    try {
+      const result = await post('/api/pricing/calculate', selected);
+      location.href = '/result.html?id=' + result.id;
+    } catch (e) {
+      alert(e.message);
+      button.disabled = false;
+    }
+  });
+  init().catch(e => { document.getElementById('list').textContent = e.message; });
+</script>
+</body>
+</html>

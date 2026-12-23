@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>定价结果 · NextGenPos</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f3f5f8; color:#20262e; }
+  .bar { height:44px; background:#20242b; color:#fff; display:flex; align-items:center; padding:0 28px; font-size:14px; }
+  .bar span:last-child { margin-left:auto; color:#abb3bd; font-size:12px; }
+  main { max-width:1000px; margin:28px auto; padding:0 28px; }
+  .result { background:#fff; border:1px solid #cfe3d2; border-left:5px solid #3b8d50; border-radius:8px; padding:22px; margin-bottom:20px; }
+  h1 { color:#2f7941; font-size:22px; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .grid div { color:#78818b; font-size:12px; } .grid b { display:block; color:#20262e; font-size:17px; margin-top:5px; }
+  .grid .pay b { color:#b23b32; font-size:24px; }
+  h2 { font-size:15px; margin:12px 0; }
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:12.5px; }
+  th,td { border:1px solid #dfe3e8; padding:8px; text-align:left; }
+  th { background:#edf0f3; }
+  td.num { font-family:Consolas,monospace; }
+  a { display:inline-block; margin-top:16px; color:#3267c7; text-decoration:none; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="bar">NextGenPos · 定价结果<span>localhost:8081/result</span></div>
+<main>
+  <section class="result">
+    <h1>定价与结算完成</h1>
+    <div class="grid" id="current"></div>
+  </section>
+  <h2>pricing_record（真实落库）</h2>
+  <table><thead><tr><th>id</th><th>order_no</th><th>original_amount</th><th>strategy</th><th>discount_amount</th><th>final_amount</th><th>paid_amount</th><th>created_at</th></tr></thead><tbody id="rows"></tbody></table>
+  <a href="/">返回定价页</a>
+</main>
+<script>
+  const id = new URLSearchParams(location.search).get('id');
+  function money(v) { return '¥' + Number(v).toFixed(2); }
+  function fmt(t) { return t ? t.replace('T',' ').substring(0,19) : '-'; }
+  async function init() {
+    const res = await fetch('/api/pricing/records/' + id);
+    const r = await res.json();
+    document.getElementById('current').innerHTML =
+      '<div>订单号<b>' + r.orderNo + '</b></div><div>原始总金额<b>' + money(r.originalAmount) + '</b></div><div>采用策略<b>' + r.strategyName + '</b></div><div class="pay">最终实际付款<b>' + money(r.paidAmount) + '</b></div>';
+    const listRes = await fetch('/api/pricing/records');
+    const list = await listRes.json();
+    document.getElementById('rows').innerHTML = list.map(p =>
+      '<tr><td>' + p.id + '</td><td>' + p.orderNo + '</td><td class="num">' + Number(p.originalAmount).toFixed(2) + '</td><td>' + p.strategyCode + '</td><td class="num">' + Number(p.discountAmount).toFixed(2) + '</td><td class="num">' + Number(p.finalAmount).toFixed(2) + '</td><td class="num">' + Number(p.paidAmount).toFixed(2) + '</td><td class="num">' + fmt(p.createdAt) + '</td></tr>'
+    ).join('');
+  }
+  init();
+</script>
+</body>
+</html>
