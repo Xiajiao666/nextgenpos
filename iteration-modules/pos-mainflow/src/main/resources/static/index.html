@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NextGenPos 收银系统 · POS 主流程验证版</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9B%92%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">NextGenPos 智能收银 <span>POS 主流程验证版 · s04/s06/s07 笔记补实现</span></div>
+    <div class="spacer"></div>
+    <div class="cashier-box">
+      <label for="cashierInput">收银员</label>
+      <input id="cashierInput" data-testid="cashier-input" value="林闻海（202425710415）" maxlength="32">
+    </div>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="cashier" data-testid="tab-cashier">收银台</button>
+    <button class="tab" data-tab="holds" data-testid="tab-holds">挂单取单<span class="badge" id="holdBadge" style="display:none">0</span></button>
+    <button class="tab" data-tab="orders" data-testid="tab-orders">订单与退货</button>
+    <button class="tab" data-tab="dashboard" data-testid="tab-dashboard">经营仪表盘</button>
+  </nav>
+
+  <!-- ============ 收银台 ============ -->
+  <section class="page active" id="page-cashier">
+    <div class="cashier-grid">
+      <div class="panel">
+        <h3>商品列表 <span class="hint">点击商品卡片加入购物车，数据来自 /api/products（H2 种子库）</span></h3>
+        <div class="search-row">
+          <input id="productSearch" data-testid="product-search" placeholder="按编号 / 名称搜索，如 P1007 或 圆珠笔">
+        </div>
+        <div class="product-grid" id="productGrid" data-testid="product-grid"></div>
+      </div>
+
+      <div class="panel cart-panel">
+        <h3>当前购物车 <span class="hint" id="cartCountHint"></span></h3>
+        <div id="resumeHint" class="resume-hint" data-testid="resume-hint" style="display:none"></div>
+        <div class="cart-list" id="cartList" data-testid="cart-list"></div>
+        <div class="total-line">
+          <span class="label">应收合计（服务端重算为准）</span>
+          <span class="amount" id="cartTotal">¥0.00</span>
+        </div>
+        <div class="pay-types">
+          <button class="pay-type active" data-pay="CASH" data-testid="pay-cash">现金</button>
+          <button class="pay-type" data-pay="WECHAT" data-testid="pay-wechat">微信</button>
+          <button class="pay-type" data-pay="ALIPAY" data-testid="pay-alipay">支付宝</button>
+        </div>
+        <div class="cash-box show" id="cashBox">
+          <span class="muted">实收现金</span>
+          <input id="cashTendered" data-testid="cash-tendered" type="number" min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="quick-cash" id="quickCash"></div>
+        <div class="change-line" id="changeLine"></div>
+        <div class="btn-row">
+          <button class="btn btn-hold" id="btnHold" data-testid="btn-hold">挂 单</button>
+          <button class="btn btn-pay" id="btnCheckout" data-testid="btn-checkout">现金结算</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 挂单 ============ -->
+  <section class="page" id="page-holds">
+    <div class="panel">
+      <h3>挂单列表 <span class="hint">挂单不扣库存；取单后回到收银台，结算时才在事务内扣减</span></h3>
+      <table class="table">
+        <thead>
+          <tr><th>销售单号</th><th>挂单时间</th><th>收银员</th><th>商品明细</th><th class="right-align">合计</th><th style="width:210px">操作</th></tr>
+        </thead>
+        <tbody id="holdTbody" data-testid="hold-tbody"></tbody>
+      </table>
+      <div class="cart-empty" id="holdEmpty">暂无挂单，可在收银台点击“挂单”暂存当前购物车。</div>
+    </div>
+  </section>
+
+  <!-- ============ 订单与退货 ============ -->
+  <section class="page" id="page-orders">
+    <div class="panel">
+      <h3>销售订单 <span class="hint">点击任意订单行查看明细并发起退货；状态含已支付 / 部分退货 / 全额退货</span></h3>
+      <div class="search-row">
+        <input id="orderSearch" data-testid="order-search" placeholder="按销售单号或收银员搜索">
+      </div>
+      <table class="table">
+        <thead>
+          <tr><th>销售单号</th><th>支付时间</th><th>收银员</th><th>明细</th><th class="right-align">金额</th><th>支付方式</th><th>状态</th></tr>
+        </thead>
+        <tbody id="orderTbody" data-testid="order-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel section-gap" id="orderDetailPanel" style="display:none" data-testid="order-detail">
+      <h3>订单明细与退货 <span class="hint" id="detailOrderNo"></span></h3>
+      <div class="detail-grid" id="detailKv"></div>
+      <table class="table">
+        <thead>
+          <tr><th>商品</th><th>成交单价</th><th>数量</th><th>小计</th><th>已退</th><th class="right-align">操作</th></tr>
+        </thead>
+        <tbody id="detailTbody"></tbody>
+      </table>
+      <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:10px;">
+        <button class="btn-sm ghost" id="btnCloseDetail">收起明细</button>
+        <button class="btn-sm danger" id="btnOpenReturn" data-testid="btn-open-return">申请退货 / 退款</button>
+      </div>
+    </div>
+
+    <div class="panel section-gap" id="returnsSection" data-testid="returns-section">
+      <h3>退货与退款记录 <span class="hint">退货单、退货明细与退款记录在同一事务内落库，退货数量不能超过可退数量</span></h3>
+      <table class="table">
+        <thead>
+          <tr><th>退货单号</th><th>原销售单</th><th>退货时间</th><th>操作员</th><th>退货明细</th><th class="right-align">退款金额</th><th>退款渠道</th><th>原因</th></tr>
+        </thead>
+        <tbody id="returnTbody" data-testid="return-tbody"></tbody>
+      </table>
+      <div class="cart-empty" id="returnEmpty">暂无退货记录。</div>
+    </div>
+  </section>
+
+  <!-- ============ 仪表盘 ============ -->
+  <section class="page" id="page-dashboard">
+    <div class="kpi-grid" id="kpiGrid" data-testid="kpi-grid"></div>
+    <div class="chart-row">
+      <div class="panel">
+        <h3>近 7 日销售趋势 <span class="hint">按支付时间统计成交额（元）</span></h3>
+        <div class="bar-chart" id="trendChart" data-testid="trend-chart"></div>
+      </div>
+      <div class="panel">
+        <h3>分类销售占比 <span class="hint">按成交明细快照聚合</span></h3>
+        <div id="categoryBars" data-testid="category-bars"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>热销商品 TOP 5 <span class="hint">按销售数量排序，退货前成交口径</span></h3>
+      <div class="top-list" id="topProducts" data-testid="top-products"></div>
+    </div>
+  </section>
+
+  <!-- 结算成功弹窗 -->
+  <div class="modal-mask" id="successModal" data-testid="success-modal">
+    <div class="modal">
+      <div class="success-head">
+        <div class="circle">✓</div>
+        <h2>收款成功</h2>
+        <p id="successSub">销售单已落库，库存已在同一事务内扣减</p>
+      </div>
+      <div class="receipt" id="successReceipt"></div>
+      <div class="modal-actions">
+        <button class="btn btn-pay" style="padding:11px 26px" id="btnSuccessDone" data-testid="btn-success-done">继续收银</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 退货弹窗 -->
+  <div class="modal-mask" id="returnModal" data-testid="return-modal">
+    <div class="modal wide">
+      <h2>退货 / 退款 <span class="muted" id="returnModalOrder"></span></h2>
+      <div id="returnLines" data-testid="return-lines"></div>
+      <div class="form-row" style="margin-top:12px">
+        <label>退货原因</label>
+        <input id="returnReason" data-testid="return-reason" placeholder="如：商品破损 / 顾客要求退货 / 临期">
+      </div>
+      <div class="form-row">
+        <label>操作员</label>
+        <input id="returnOperator" data-testid="return-operator" value="值班经理 · 林闻海">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" style="padding:10px 22px" id="btnCancelReturn">取消</button>
+        <button class="btn btn-danger" style="padding:10px 22px" id="btnSubmitReturn" data-testid="btn-submit-return">确认退货并退款</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
